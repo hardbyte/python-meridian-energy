@@ -207,6 +207,9 @@ class MeridianEnergyAuth(httpx.Auth):
     ) -> TokenSet:
         """Refresh tokens. Raises ReauthenticationRequiredError if impossible.
 
+        Raises httpx.HTTPStatusError when the token service is throttling or
+        failing; the session is still intact and the call may be retried.
+
         Concurrent callers share one in-flight refresh via ``_refresh_lock``.
         When ``force`` is false, returns the current tokens if another caller
         already refreshed them while we waited for the lock.
@@ -237,6 +240,10 @@ class MeridianEnergyAuth(httpx.Auth):
                 if owns_client:
                     await client.aclose()
 
+            if response.status_code == 429 or response.is_server_error:
+                # Transient: the refresh token is still good, so do not send
+                # the user back to an emailed code.
+                response.raise_for_status()
             if not response.is_success:
                 raise ReauthenticationRequiredError(
                     f"Failed to refresh session: {response.status_code}"

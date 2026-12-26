@@ -37,24 +37,31 @@ class ReadingFrequency(StrEnum):
     DAY_INTERVAL = "DAY_INTERVAL"
 
 
-class MeterPoint(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+class _ApiModel(BaseModel):
+    """Base for API models.
 
+    Pydantic quotes the offending input in ValidationError messages by default.
+    Here that input is account data (address, ICP, billing name), and those
+    messages end up in logs that people paste into bug reports.
+    """
+
+    model_config = ConfigDict(
+        extra="ignore", populate_by_name=True, hide_input_in_errors=True
+    )
+
+
+class MeterPoint(_ApiModel):
     id: str | None = None
     market_identifier: str | None = Field(default=None, alias="marketIdentifier")
 
 
-class Property(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
+class Property(_ApiModel):
     id: str | None = None
     address: str | None = None
     meter_points: list[MeterPoint] = Field(default_factory=list, alias="meterPoints")
 
 
-class Account(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
+class Account(_ApiModel):
     number: str
     status: str | None = None
     billing_name: str | None = Field(default=None, alias="billingName")
@@ -71,10 +78,8 @@ class Account(BaseModel):
         return None
 
 
-class Measurement(BaseModel):
+class Measurement(_ApiModel):
     """A single interval usage reading."""
-
-    model_config = ConfigDict(extra="ignore")
 
     value: float
     unit: str | None = None

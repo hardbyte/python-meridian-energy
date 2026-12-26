@@ -21,6 +21,7 @@ from typing import Any
 
 import httpx
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from meridian_energy.api import MeridianEnergyApi
@@ -40,6 +41,15 @@ DEFAULT_CACHE = (
 def _default_cache() -> Path:
     override = os.environ.get("MERIDIAN_TOKEN_CACHE")
     return Path(override) if override else DEFAULT_CACHE
+
+
+def _safe(text: str) -> str:
+    """Make text from the API or the user safe to embed in console markup.
+
+    Rich passes ESC through and treats ``[...]`` as markup, so either could
+    alter the terminal or crash the command.
+    """
+    return escape("".join(ch if ch.isprintable() else " " for ch in text))
 
 
 def _load_tokens(cache: Path) -> TokenSet | None:
@@ -77,7 +87,7 @@ async def cmd_login(args: argparse.Namespace) -> int:
     email = args.email or _email_from_env_or_prompt()
     auth = MeridianEnergyAuth(on_token_update=_save_tokens_factory(cache))
     async with httpx.AsyncClient(timeout=30.0) as client:
-        err_console.print(f"Requesting login code for [bold]{email}[/]…")
+        err_console.print(f"Requesting login code for [bold]{_safe(email)}[/]…")
         journey_id = await auth.request_otp(client, email)
         otp = (
             args.otp
@@ -141,11 +151,11 @@ async def cmd_accounts(args: argparse.Namespace) -> int:
         if account.properties:
             addr = (account.properties[0].address or "").replace("\n", ", ")
         table.add_row(
-            account.number,
-            account.status or "",
-            account.primary_icp or "—",
-            account.billing_name or "",
-            addr,
+            _safe(account.number),
+            _safe(account.status or ""),
+            _safe(account.primary_icp or "—"),
+            _safe(account.billing_name or ""),
+            _safe(addr),
         )
     console.print(table)
     return 0
@@ -181,13 +191,13 @@ async def cmd_usage(args: argparse.Namespace) -> int:
         console.print_json(data=payload)
         return 0
 
-    table = Table(title=f"Usage · {account_number} · last {args.days} days")
+    table = Table(title=f"Usage · {_safe(account_number)} · last {args.days} days")
     table.add_column("Metric")
     table.add_column("Value", justify="right")
     table.add_row("Import", f"{summary.import_kwh:.3f} kWh")
     table.add_row("Export", f"{summary.export_kwh:.3f} kWh")
     currency = summary.cost_currency or "NZD"
-    table.add_row("Cost (ex standing)", f"{summary.cost_nzd:.2f} {currency}")
+    table.add_row("Cost (ex standing)", f"{summary.cost_nzd:.2f} {_safe(currency)}")
     table.add_row("Intervals", str(len(summary.measurements)))
     console.print(table)
     return 0
@@ -206,7 +216,7 @@ async def cmd_status(args: argparse.Namespace) -> int:
         pass
     exp = tokens.expires_at.astimezone().strftime("%Y-%m-%d %H:%M %Z")
     state = "[red]expired[/]" if tokens.is_expired else "[green]valid[/]"
-    console.print(f"Signed in{f' as [bold]{email}[/]' if email else ''}")
+    console.print(f"Signed in{f' as [bold]{_safe(email)}[/]' if email else ''}")
     console.print(f"ID token {state}, expires {exp}")
     console.print(f"Cache: {cache}")
     return 0
@@ -271,7 +281,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         raise SystemExit(asyncio.run(args.func(args)))
     except MeridianEnergyError as err:
-        err_console.print(f"[red]error:[/] {err}")
+        err_console.print(f"[red]error:[/] {_safe(str(err))}")
         raise SystemExit(1) from err
 
 
